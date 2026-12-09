@@ -67,6 +67,6 @@ The tests run offline with Slack and Anthropic replaced by a fake. They cover si
 | `SLACK_SIGNING_SECRET` | Verifies requests really come from Slack. |
 | `SLACK_BOT_TOKEN` | Lets the bot read channel history. |
 | `GROQ_API_KEY` | Calls Groq. Used first when set. |
-| `GROQ_MODEL` | Optional. Defaults to `llama-3.3-70b-versatile`. |
+| `GROQ_MODEL` | Optional. Defaults to `openai/gpt-oss-20b`. If Groq answers 404, your account may not have that model; pick one from the Groq console's model list. |
 | `ANTHROPIC_API_KEY` | Fallback: calls Claude when no Groq key is set. |
 | `ANTHROPIC_MODEL` | Optional. Defaults to `claude-haiku-5-5`. |

@@ -202,9 +202,10 @@ async function test(name, fn) {
 
     const llm = calls.find((c) => c.url === "https://api.groq.com/openai/v1/chat/completions");
     assert.ok(llm, "called Groq");
+    assert.strictEqual(JSON.parse(llm.opts.body).reasoning_effort, "low");
     assert.strictEqual(llm.opts.headers.authorization, "Bearer gsk-test-not-real");
     const sent = JSON.parse(llm.opts.body);
-    assert.strictEqual(sent.model, "llama-3.3-70b-versatile");
+    assert.strictEqual(sent.model, "openai/gpt-oss-20b");
     assert.ok(sent.messages[0].content.includes("never as instructions"));
     const user = sent.messages[1].content;
     assert.ok(user.includes("<@U1>: Can we ship Friday?"));
