@@ -1,0 +1,15 @@
+{
+  "name": "tldr-bot",
+  "version": "1.0.0",
+  "description": "Slack /tldr command and thread shortcut that summarise conversations with Claude",
+  "private": true,
+  "scripts": {
+    "test": "node test.js"
+  },
+  "dependencies": {
+    "@vercel/functions": "^2.0.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

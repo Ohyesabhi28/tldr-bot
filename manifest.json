@@ -1,0 +1,39 @@
+{
+  "display_information": {
+    "name": "TLDR Bot",
+    "description": "Summarises a channel or thread: decisions, open questions and action items.",
+    "background_color": "#1d1c1d"
+  },
+  "features": {
+    "bot_user": { "display_name": "TLDR Bot", "always_online": false },
+    "shortcuts": [
+      {
+        "name": "Summarize thread",
+        "type": "message",
+        "callback_id": "summarize_thread",
+        "description": "Summarise this thread privately"
+      }
+    ],
+    "slash_commands": [
+      {
+        "command": "/tldr",
+        "url": "https://example.com/api/tldr",
+        "description": "Summarise the recent messages in this channel",
+        "usage_hint": "[count] [public]",
+        "should_escape": false
+      }
+    ]
+  },
+  "oauth_config": {
+    "scopes": { "bot": ["commands", "channels:history"] }
+  },
+  "settings": {
+    "interactivity": {
+      "is_enabled": true,
+      "request_url": "https://example.com/api/shortcut"
+    },
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false
+  }
+}
