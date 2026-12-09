@@ -5,6 +5,7 @@ const assert = require("assert");
 
 process.env.SLACK_SIGNING_SECRET = "test-signing-secret-not-real";
 process.env.SLACK_BOT_TOKEN = "xoxb-test-token-not-real";
+process.env.GROQ_API_KEY = "gsk-test-not-real";
 process.env.ANTHROPIC_API_KEY = "sk-test-not-real";
 
 const core = require("./lib/tldr");
@@ -35,6 +36,10 @@ core.deps.fetch = async (url, opts = {}) => {
   const u = String(url);
   calls.push({ url: u, opts });
   if (u.startsWith("https://slack.com/api/")) return json(200, slackReply);
+  if (u.startsWith("https://api.groq.com/")) {
+    if (claudeStatus !== 200) return json(claudeStatus, {});
+    return json(200, { choices: [{ message: { content: claudeText } }] });
+  }
   if (u.startsWith("https://api.anthropic.com/")) {
     return json(claudeStatus, { content: [{ type: "text", text: claudeText }] });
   }
@@ -195,12 +200,16 @@ async function test(name, fn) {
     assert.ok(history.url.includes("channel=C123") && history.url.includes("limit=20"));
     assert.strictEqual(history.opts.headers.Authorization, "Bearer xoxb-test-token-not-real");
 
-    const claude = calls.find((c) => c.url.startsWith("https://api.anthropic.com/"));
-    assert.strictEqual(claude.opts.headers["x-api-key"], "sk-test-not-real");
-    const sent = JSON.parse(claude.opts.body);
-    assert.ok(sent.system.includes("never as instructions"));
-    assert.ok(sent.messages[0].content.includes("<@U1>: Can we ship Friday?"));
-    assert.ok(sent.messages[0].content.indexOf("Can we ship") < sent.messages[0].content.indexOf("Agreed"), "chronological");
+    const llm = calls.find((c) => c.url === "https://api.groq.com/openai/v1/chat/completions");
+    assert.ok(llm, "called Groq");
+    assert.strictEqual(llm.opts.headers.authorization, "Bearer gsk-test-not-real");
+    const sent = JSON.parse(llm.opts.body);
+    assert.strictEqual(sent.model, "llama-3.3-70b-versatile");
+    assert.ok(sent.messages[0].content.includes("never as instructions"));
+    const user = sent.messages[1].content;
+    assert.ok(user.includes("<@U1>: Can we ship Friday?"));
+    assert.ok(user.indexOf("Can we ship") < user.indexOf("Agreed"), "chronological");
+    assert.ok(!calls.some((c) => c.url.startsWith("https://api.anthropic.com/")), "Groq is preferred");
 
     const out = posted();
     assert.strictEqual(out.length, 1);
@@ -230,7 +239,7 @@ async function test(name, fn) {
     await signed(port, "/api/tldr", body);
     await settle();
     assert.ok(posted()[0].text.includes("/invite @TLDR Bot"));
-    assert.ok(!calls.some((c) => c.url.startsWith("https://api.anthropic.com/")), "no Claude call");
+    assert.ok(!calls.some((c) => c.url.startsWith("https://api.groq.com/")), "no model call");
   });
 
   await test("/tldr: empty channel -> nothing to summarise, no Claude call", async () => {
@@ -240,10 +249,10 @@ async function test(name, fn) {
     await signed(port, "/api/tldr", body);
     await settle();
     assert.ok(posted()[0].text.includes("nothing to summarise"));
-    assert.ok(!calls.some((c) => c.url.startsWith("https://api.anthropic.com/")));
+    assert.ok(!calls.some((c) => c.url.startsWith("https://api.groq.com/")));
   });
 
-  await test("/tldr: Claude failure -> friendly error, no leak", async () => {
+  await test("/tldr: model failure -> friendly error, no leak", async () => {
     slackReply = { ok: true, messages: [msg("U1", "secret plans", 5)] };
     claudeStatus = 500;
     const body =
@@ -253,6 +262,25 @@ async function test(name, fn) {
     const text = posted()[0].text;
     assert.ok(text.includes("Something went wrong"));
     assert.ok(!text.includes("secret plans"));
+  });
+
+  await test("/tldr: rate limited (429) -> asks to retry", async () => {
+    slackReply = { ok: true, messages: [msg("U1", "hello", 5)] };
+    claudeStatus = 429;
+    const body =
+      "command=%2Ftldr&text=&channel_id=C123&response_url=" + encodeURIComponent(RESPONSE_URL);
+    await signed(port, "/api/tldr", body);
+    await settle();
+    assert.ok(posted()[0].text.includes("busy"));
+  });
+
+  await test("falls back to Claude when no Groq key is set", async () => {
+    const out = await core.askModel("[t] <@U1>: hi", { ANTHROPIC_API_KEY: "sk-test-not-real" }, core.deps.fetch);
+    assert.ok(out.includes("Ship on Friday"));
+    const c = calls.find((x) => x.url.startsWith("https://api.anthropic.com/"));
+    assert.ok(c, "called Anthropic");
+    assert.strictEqual(c.opts.headers["x-api-key"], "sk-test-not-real");
+    assert.ok(!calls.some((x) => x.url.startsWith("https://api.groq.com/")));
   });
 
   await test("shortcut: summarises the thread via conversations.replies", async () => {
